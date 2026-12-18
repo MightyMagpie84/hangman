@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hangman</title>
+<meta name="claude:search" content="A hangman word-guessing game that asks the player's age and picks words suited to that age group, from short simple words for young children to tricky words for adults. Players tap letters or type them to reveal the hidden word before the stick-figure drawing is finished. Works offline in any browser as a single file.">
+<meta name="description" content="Hangman word game with age-appropriate words. Works offline.">
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --card: #ffffff;
+    --ink: #1f2933;
+    --muted: #5f6c7b;
+    --accent: #2f6fdf;
+    --accent-ink: #ffffff;
+    --good: #1e8e4e;
+    --bad: #c8372d;
+    --line: #d9d4c7;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16191d;
+      --card: #20252b;
+      --ink: #e8ecf0;
+      --muted: #9aa5b1;
+      --accent: #5b93f0;
+      --accent-ink: #0d1117;
+      --good: #3cc47c;
+      --bad: #f0675c;
+      --line: #343b44;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: clamp(12px, 3vw, 32px);
+  }
+  main {
+    width: 100%;
+    max-width: 760px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: clamp(16px, 4vw, 36px);
+    box-shadow: 0 6px 24px rgba(0,0,0,.06);
+  }
+  h1 {
+    margin: 0 0 4px;
+    font-size: clamp(1.8rem, 5vw, 2.6rem);
+    letter-spacing: .02em;
+    text-align: center;
+  }
+  .subtitle { text-align: center; color: var(--muted); margin: 0 0 24px; }
+  .hidden { display: none !important; }
+
+  /* Age screen */
+  #age-screen { text-align: center; }
+  #age-screen label { display: block; font-size: 1.25rem; font-weight: 600; margin-bottom: 12px; }
+  .age-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  #age-input {
+    width: 7.5rem;
+    font-size: 1.5rem;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 2px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    text-align: center;
+  }
+  #age-input:focus { outline: none; border-color: var(--accent); }
+  .msg { min-height: 1.5em; margin-top: 12px; color: var(--bad); font-weight: 600; }
+
+  button {
+    font: inherit;
+    cursor: pointer;
+    border-radius: 10px;
+    border: 2px solid transparent;
+  }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .btn {
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-size: 1.15rem;
+    font-weight: 700;
+    padding: 10px 22px;
+  }
+  .btn.secondary {
+    background: transparent;
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .btn:hover { filter: brightness(1.08); }
+
+  /* Game screen */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--muted);
+    font-size: .95rem;
+    margin-bottom: 8px;
+  }
+  .pill {
+    display: inline-block;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 4px 12px;
+    color: var(--ink);
+  }
+  .stage {
+    display: grid;
+    grid-template-columns: minmax(150px, 230px) 1fr;
+    gap: clamp(12px, 3vw, 28px);
+    align-items: center;
+    margin: 8px 0 16px;
+  }
+  @media (max-width: 540px) {
+    .stage { grid-template-columns: 1fr; justify-items: center; }
+  }
+  svg#drawing { width: 100%; max-width: 230px; height: auto; }
+  #drawing .part { stroke: var(--ink); stroke-width: 6; stroke-linecap: round; fill: none; opacity: 0; transition: opacity .25s; }
+  #drawing .part.show { opacity: 1; }
+  #drawing .face { stroke: var(--bad); stroke-width: 3; stroke-linecap: round; opacity: 0; }
+  #drawing.lost .face { opacity: 1; }
+  #drawing.lost .part.person { stroke: var(--bad); }
+
+  .word-area { text-align: center; }
+  #word {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: clamp(6px, 1.5vw, 12px);
+    font-size: clamp(1.6rem, 6vw, 2.6rem);
+    font-weight: 800;
+    margin: 0 0 14px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  #word .slot {
+    min-width: 1.1em;
+    border-bottom: 4px solid var(--ink);
+    text-align: center;
+    line-height: 1.2;
+  }
+  #word.long { font-size: clamp(1.1rem, 4.6vw, 2.1rem); gap: clamp(3px, 1vw, 8px); }
+  #word .slot.gap { border-bottom-color: transparent; min-width: .6em; }
+  #word .slot.missed { color: var(--bad); }
+  .hint { color: var(--muted); font-size: 1.05rem; }
+  .hint strong { color: var(--ink); }
+  #hint-btn { background: none; color: var(--accent); text-decoration: underline; padding: 2px 4px; font-size: 1rem; }
+  .lives { margin-top: 10px; font-size: 1.05rem; }
+  .lives strong { font-size: 1.25rem; }
+
+  #keyboard {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(clamp(40px, 9vw, 52px), 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  #keyboard button {
+    aspect-ratio: 1 / 1;
+    font-size: clamp(1.05rem, 3.5vw, 1.35rem);
+    font-weight: 700;
+    background: var(--bg);
+    color: var(--ink);
+    border-color: var(--line);
+    min-height: 40px;
+  }
+  #keyboard button:hover:not(:disabled) { border-color: var(--accent); }
+  #keyboard button:disabled { cursor: default; }
+  #keyboard button.right { background: var(--good); border-color: var(--good); color: #fff; }
+  #keyboard button.wrong { background: var(--bad); border-color: var(--bad); color: #fff; text-decoration: line-through; }
+  #keyboard button.used-off { opacity: .45; }
+
+  #result {
+    text-align: center;
+    margin-top: 18px;
+    padding: 16px;
+    border-radius: var(--radius);
+    border: 2px solid var(--line);
+  }
+  #result.win { border-color: var(--good); }
+  #result.lose { border-color: var(--bad); }
+  #result h2 { margin: 0 0 6px; font-size: 1.6rem; }
+  #result p { margin: 0 0 14px; }
+  .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  footer { text-align: center; color: var(--muted); font-size: .85rem; margin-top: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hangman</h1>
+  <p class="subtitle">Guess the word one letter at a time.</p>
+
+  <!-- Age screen -->
+  <section id="age-screen" aria-labelledby="age-label">
+    <form id="age-form" novalidate>
+      <label id="age-label" for="age-input">How old are you?</label>
+      <div class="age-row">
+        <input id="age-input" type="number" inputmode="numeric" min="1" max="120" placeholder="Age" autocomplete="off">
+        <button class="btn" type="submit">Start</button>
+      </div>
+      <div class="msg" id="age-msg" role="alert"></div>
+    </form>
+  </section>
+
+  <!-- Game screen -->
+  <section id="game-screen" class="hidden">
+    <div class="topbar">
+      <span class="pill" id="group-label">Level</span>
+      <span>Wins: <strong id="wins">0</strong> · Losses: <strong id="losses">0</strong></span>
+    </div>
+
+    <div class="stage">
+      <svg id="drawing" viewBox="0 0 200 240" role="img" aria-label="Hangman drawing">
+        <!-- 10 parts, revealed in order. Fewer lives means the first parts are already drawn. -->
+        <line class="part" x1="20"  y1="225" x2="130" y2="225"/>             <!-- 0 base -->
+        <line class="part" x1="50"  y1="225" x2="50"  y2="20"/>              <!-- 1 pole -->
+        <line class="part" x1="47"  y1="20"  x2="145" y2="20"/>              <!-- 2 beam -->
+        <line class="part" x1="140" y1="20"  x2="140" y2="50"/>              <!-- 3 rope -->
+        <circle class="part person" cx="140" cy="70" r="20"/>                <!-- 4 head -->
+        <line class="part person" x1="140" y1="90"  x2="140" y2="150"/>      <!-- 5 body -->
+        <line class="part person" x1="140" y1="105" x2="112" y2="132"/>      <!-- 6 left arm -->
+        <line class="part person" x1="140" y1="105" x2="168" y2="132"/>      <!-- 7 right arm -->
+        <line class="part person" x1="140" y1="150" x2="116" y2="192"/>      <!-- 8 left leg -->
+        <line class="part person" x1="140" y1="150" x2="164" y2="192"/>      <!-- 9 right leg -->
+        <!-- face shown when the game is lost -->
+        <g class="face">
+          <line x1="131" y1="63" x2="137" y2="69"/><line x1="137" y1="63" x2="131" y2="69"/>
+          <line x1="143" y1="63" x2="149" y2="69"/><line x1="149" y1="63" x2="143" y2="69"/>
+          <path d="M131 80 q9 -7 18 0" fill="none"/>
+        </g>
+      </svg>
+
+      <div class="word-area">
+        <div id="word" aria-label="Word to guess"></div>
+        <div class="hint" id="hint-area"></div>
+        <div class="lives">Lives left: <strong id="lives">0</strong></div>
+      </div>
+    </div>
+
+    <div id="keyboard" aria-label="Letters"></div>
+
+    <div id="result" class="hidden" role="status">
+      <h2 id="result-title"></h2>
+      <p id="result-text"></p>
+      <div class="actions">
+        <button class="btn" id="again-btn" type="button">Play again</button>
+        <button class="btn secondary" id="change-age-btn" type="button">Change age</button>
+      </div>
+    </div>
+
+    <div class="actions" id="ingame-actions" style="margin-top:16px">
+      <button class="btn secondary" id="change-age-btn-2" type="button">Change age</button>
+    </div>
+  </section>
+
+  <div id="announcer" class="sr-only" aria-live="polite"></div>
+  <footer>Works offline. Type on your keyboard or tap the letters.</footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- Word lists by age group ----------
+  var GROUPS = [
+    {
+      id: "little", name: "Little kids (6 and under)", maxAge: 6, lives: 10, alwaysHint: true,
+      words: {
+        "Animal": ["CAT", "DOG", "PIG", "COW", "HEN", "DUCK", "FISH", "BEAR", "FROG", "BEE", "OWL", "FOX", "GOAT", "LION"],
+        "Food": ["CAKE", "EGG", "MILK", "PIE", "JAM", "BUN", "CORN", "PEA", "RICE", "SOUP"],
+        "Thing": ["BALL", "HAT", "BED", "CUP", "CAR", "BUS", "BOOK", "TOY", "SOCK", "BOAT", "KITE", "DOLL", "DRUM"],
+        "Nature": ["SUN", "MOON", "STAR", "TREE", "RAIN", "SNOW", "SEA", "SKY"]
+      }
+    },
+    {
+      id: "kids", name: "Kids (7 to 9)", maxAge: 9, lives: 8, alwaysHint: true,
+      words: {
+        "Animal": ["TIGER", "HORSE", "ZEBRA", "SHEEP", "MOUSE", "SNAKE", "RABBIT", "MONKEY", "PANDA", "WHALE", "SHARK", "KOALA"],
+        "Food": ["APPLE", "PIZZA", "BREAD", "GRAPES", "LEMON", "CHEESE", "BANANA", "CARROT", "COOKIE", "MANGO"],
+        "Thing": ["ROCKET", "CASTLE", "PENCIL", "GUITAR", "TRAIN", "ROBOT", "CLOCK", "CHAIR", "WAGON", "TRUCK"],
+        "Nature": ["RIVER", "CLOUD", "FLOWER", "FOREST", "BEACH", "STORM", "PLANET", "OCEAN"],
+        "School": ["TEACHER", "RULER", "LUNCH", "CRAYON", "MUSIC"]
+      }
+    },
+    {
+      id: "tweens", name: "Tweens (10 to 12)", maxAge: 12, lives: 7, alwaysHint: false,
+      words: {
+        "Animal": ["DOLPHIN", "PENGUIN", "GIRAFFE", "OCTOPUS", "LEOPARD", "HAMSTER", "PEACOCK", "BEAVER", "PARROT"],
+        "Science": ["VOLCANO", "MAGNET", "GRAVITY", "FOSSIL", "ECLIPSE", "OXYGEN", "COMET", "ENERGY", "CRYSTAL"],
+        "Place": ["LIBRARY", "MUSEUM", "AIRPORT", "DESERT", "JUNGLE", "ISLAND", "BRIDGE", "HARBOUR", "STADIUM"],
+        "Sport": ["SOCCER", "TENNIS", "HOCKEY", "CRICKET", "SKATING", "SURFING", "ARCHERY"],
+        "Thing": ["COMPASS", "LANTERN", "TRUMPET", "BLANKET", "PYRAMID", "TREASURE", "BACKPACK"]
+      }
+    },
+    {
+      id: "teens", name: "Teens (13 to 17)", maxAge: 17, lives: 6, alwaysHint: false,
+      words: {
+        "Science": ["ASTRONAUT", "CHEMISTRY", "MOLECULE", "TELESCOPE", "SATELLITE", "ELECTRON", "HYPOTHESIS", "EVOLUTION", "MICROSCOPE"],
+        "Music & Arts": ["ORCHESTRA", "SYMPHONY", "SCULPTURE", "PORTRAIT", "MELODY", "SAXOPHONE", "CHOREOGRAPHY"],
+        "Technology": ["ALGORITHM", "KEYBOARD", "SOFTWARE", "PROCESSOR", "WIRELESS", "DATABASE", "BLUETOOTH"],
+        "Geography": ["CONTINENT", "PENINSULA", "GLACIER", "EQUATOR", "CANYON", "ARCHIPELAGO", "TUNDRA"],
+        "Everyday": ["SKATEBOARD", "PASSPORT", "HEADPHONES", "CALENDAR", "UMBRELLA", "ADVENTURE", "FESTIVAL"]
+      }
+    },
+    {
+      id: "adults", name: "Adults (18 and over)", maxAge: Infinity, lives: 6, alwaysHint: false,
+      words: {
+        "Tricky word": ["SYZYGY", "RHYTHM", "QUARTZ", "JUKEBOX", "ZEPHYR", "SPHINX", "OXYGEN", "KAYAK", "JIGSAW", "WALTZ", "FJORD", "BUZZARD"],
+        "Concept": ["LABYRINTH", "PARADOX", "NOSTALGIA", "SERENDIPITY", "EPHEMERAL", "MELANCHOLY", "BUREAUCRACY", "PHILOSOPHY"],
+        "Science": ["PHOTOSYNTHESIS", "THERMODYNAMICS", "CHLOROPHYLL", "MITOCHONDRIA", "NEBULA", "QUANTUM"],
+        "Food & Drink": ["ESPRESSO", "CROISSANT", "ZUCCHINI", "QUESADILLA", "BRUSCHETTA", "PISTACHIO", "GUACAMOLE"],
+        "Place": ["MADAGASCAR", "KILIMANJARO", "REYKJAVIK", "ZANZIBAR", "PATAGONIA", "MISSISSIPPI"]
+      }
+    }
+  ];
+
+  var LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  var TOTAL_PARTS = 10;
+
+  // ---------- Safe storage (file:// may block it) ----------
+  var store = {
+    get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+  };
+
+  // ---------- Elements ----------
+  function $(id) { return document.getElementById(id); }
+  var ageScreen = $("age-screen"), gameScreen = $("game-screen");
+  var ageForm = $("age-form"), ageInput = $("age-input"), ageMsg = $("age-msg");
+  var groupLabel = $("group-label"), winsEl = $("wins"), lossesEl = $("losses");
+  var drawing = $("drawing"), parts = drawing.querySelectorAll(".part");
+  var wordEl = $("word"), hintArea = $("hint-area"), livesEl = $("lives");
+  var keyboard = $("keyboard"), result = $("result");
+  var resultTitle = $("result-title"), resultText = $("result-text");
+  var ingameActions = $("ingame-actions"), announcer = $("announcer");
+
+  // ---------- State ----------
+  var state = {
+    group: null, word: "", category: "", guessed: {}, wrong: 0,
+    over: false, hintShown: false, bags: {},
+    wins: parseInt(store.get("hangman.wins"), 10) || 0,
+    losses: parseInt(store.get("hangman.losses"), 10) || 0
+  };
+
+  function groupForAge(age) {
+    for (var i = 0; i < GROUPS.length; i++) {
+      if (age <= GROUPS[i].maxAge) return GROUPS[i];
+    }
+    return GROUPS[GROUPS.length - 1];
+  }
+
+  function shuffle(arr) {
+    for (var i = arr.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+
+  // Draw words without repeats until the group's list runs out.
+  function nextWord(group) {
+    var bag = state.bags[group.id];
+    if (!bag || bag.length === 0) {
+      bag = [];
+      Object.keys(group.words).forEach(function (cat) {
+        group.words[cat].forEach(function (w) { bag.push({ word: w, category: cat }); });
+      });
+      shuffle(bag);
+      // Avoid repeating the last word straight after a reshuffle.
+      if (bag.length > 1 && bag[bag.length - 1].word === state.word) {
+        var t = bag[0]; bag[0] = bag[bag.length - 1]; bag[bag.length - 1] = t;
+      }
+      state.bags[group.id] = bag;
+    }
+    return bag.pop();
+  }
+
+  function announce(text) {
+    announcer.textContent = "";
+    setTimeout(function () { announcer.textContent = text; }, 30);
+  }
+
+  // ---------- Rendering ----------
+  function buildKeyboard() {
+    keyboard.innerHTML = "";
+    LETTERS.forEach(function (L) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = L;
+      b.setAttribute("data-letter", L);
+      b.setAttribute("aria-label", "Letter " + L);
+      b.addEventListener("click", function () { guess(L); });
+      keyboard.appendChild(b);
+    });
+  }
+
+  function isLetter(ch) { return ch >= "A" && ch <= "Z"; }
+
+  function renderWord(reveal) {
+    wordEl.innerHTML = "";
+    wordEl.classList.toggle("long", state.word.length > 9);
+    var spoken = [];
+    state.word.split("").forEach(function (ch) {
+      var s = document.createElement("span");
+      s.className = "slot";
+      if (!isLetter(ch)) {
+        s.className += " gap";
+        s.textContent = ch === " " ? "\u00a0" : ch;
+        spoken.push(ch === " " ? "space" : ch);
+      } else if (state.guessed[ch]) {
+        s.textContent = ch;
+        spoken.push(ch);
+      } else if (reveal) {
+        s.textContent = ch;
+        s.className += " missed";
+        spoken.push(ch);
+      } else {
+        s.textContent = "\u00a0";
+        spoken.push("blank");
+      }
+      wordEl.appendChild(s);
+    });
+    wordEl.setAttribute("aria-label", "Word: " + spoken.join(", "));
+  }
+
+  function renderHint() {
+    if (state.group.alwaysHint || state.hintShown) {
+      hintArea.innerHTML = "Hint: <strong></strong>";
+      hintArea.querySelector("strong").textContent = state.category;
+    } else {
+      hintArea.innerHTML = '<button type="button" id="hint-btn">Show a hint</button>';
+      $("hint-btn").addEventListener("click", function () {
+        state.hintShown = true;
+        renderHint();
+      });
+    }
+  }
+
+  function renderDrawing() {
+    var preDrawn = TOTAL_PARTS - state.group.lives;
+    var visible = preDrawn + state.wrong;
+    for (var i = 0; i < parts.length; i++) {
+      parts[i].classList.toggle("show", i < visible);
+    }
+    drawing.setAttribute("aria-label",
+      "Hangman drawing: " + state.wrong + " of " + state.group.lives + " wrong guesses used");
+  }
+
+  function renderStats() {
+    livesEl.textContent = state.group.lives - state.wrong;
+    winsEl.textContent = state.wins;
+    lossesEl.textContent = state.losses;
+  }
+
+  // ---------- Game flow ----------
+  function startRound() {
+    var pick = nextWord(state.group);
+    state.word = pick.word;
+    state.category = pick.category;
+    state.guessed = {};
+    state.wrong = 0;
+    state.over = false;
+    state.hintShown = false;
+
+    groupLabel.textContent = state.group.name;
+    drawing.classList.remove("lost");
+    result.className = "hidden";
+    ingameActions.classList.remove("hidden");
+    buildKeyboard();
+    renderWord(false);
+    renderHint();
+    renderDrawing();
+    renderStats();
+    announce("New word with " + state.word.replace(/[^A-Z]/g, "").length + " letters. You have " + state.group.lives + " lives.");
+  }
+
+  function guess(L) {
+    if (state.over || state.guessed[L] !== undefined) return;
+    var hit = state.word.indexOf(L) !== -1;
+    state.guessed[L] = hit;
+    var btn = keyboard.querySelector('[data-letter="' + L + '"]');
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add(hit ? "right" : "wrong");
+      btn.setAttribute("aria-label", "Letter " + L + (hit ? ", correct" : ", wrong"));
+    }
+    if (!hit) state.wrong++;
+    renderWord(false);
+    renderDrawing();
+    renderStats();
+
+    if (hit) {
+      var count = state.word.split(L).length - 1;
+      announce("Yes! " + L + " is in the word" + (count > 1 ? " " + count + " times." : "."));
+    } else {
+      announce("Sorry, no " + L + ". " + (state.group.lives - state.wrong) + " lives left.");
+    }
+    checkEnd();
+  }
+
+  function checkEnd() {
+    var solved = state.word.split("").every(function (ch) { return !isLetter(ch) || state.guessed[ch]; });
+    var dead = state.wrong >= state.group.lives;
+    if (!solved && !dead) return;
+
+    state.over = true;
+    var btns = keyboard.querySelectorAll("button");
+    for (var i = 0; i < btns.length; i++) {
+      if (!btns[i].disabled) { btns[i].disabled = true; btns[i].classList.add("used-off"); }
+    }
+    ingameActions.classList.add("hidden");
+
+    if (solved) {
+      state.wins++;
+      result.className = "win";
+      resultTitle.textContent = "You win! 🎉";
+      resultText.textContent = "The word was " + state.word + ".";
+    } else {
+      state.losses++;
+      drawing.classList.add("lost");
+      renderWord(true);
+      result.className = "lose";
+      resultTitle.textContent = "Out of lives!";
+      resultText.textContent = "The word was " + state.word + ". Try another one!";
+    }
+    store.set("hangman.wins", String(state.wins));
+    store.set("hangman.losses", String(state.losses));
+    renderStats();
+    announce(resultTitle.textContent + " " + resultText.textContent);
+    $("again-btn").focus();
+  }
+
+  function showAgeScreen() {
+    gameScreen.classList.add("hidden");
+    ageScreen.classList.remove("hidden");
+    ageMsg.textContent = "";
+    ageInput.focus();
+    ageInput.select();
+  }
+
+  // ---------- Events ----------
+  ageForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var raw = ageInput.value.trim();
+    var age = Number(raw);
+    if (raw === "" || !isFinite(age) || Math.floor(age) !== age) {
+      ageMsg.textContent = "Please type your age as a whole number, like 8.";
+      return;
+    }
+    if (age < 1 || age > 120) {
+      ageMsg.textContent = "Please enter an age between 1 and 120.";
+      return;
+    }
+    store.set("hangman.age", String(age));
+    state.group = groupForAge(age);
+    ageScreen.classList.add("hidden");
+    gameScreen.classList.remove("hidden");
+    startRound();
+  });
+
+  $("again-btn").addEventListener("click", startRound);
+  $("change-age-btn").addEventListener("click", showAgeScreen);
+  $("change-age-btn-2").addEventListener("click", showAgeScreen);
+
+  document.addEventListener("keydown", function (e) {
+    if (gameScreen.classList.contains("hidden")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (state.over && e.key === "Enter" && document.activeElement === document.body) {
+      startRound();
+      return;
+    }
+    if (typeof e.key === "string" && e.key.length === 1) {
+      var L = e.key.toUpperCase();
+      if (isLetter(L)) { e.preventDefault(); guess(L); }
+    }
+  });
+
+  // ---------- Init ----------
+  var savedAge = store.get("hangman.age");
+  if (savedAge) ageInput.value = savedAge;
+  ageInput.focus();
+})();
+</script>
+</body>
+</html>
