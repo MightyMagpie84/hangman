@@ -20,6 +20,8 @@ Choose one way:
 
 Then **double-click `index.html`**. It opens in your web browser and works with no internet connection.
 
+For full screen, click the round button at the top right of the game (click it again, or press Esc, to leave).
+
 It works in any modern browser (Chrome, Edge, Firefox, Safari) on Windows, Mac, Linux,
 ChromeOS, tablets and phones.
 

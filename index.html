@@ -197,10 +197,45 @@
   .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   footer { text-align: center; color: var(--muted); font-size: .85rem; margin-top: 20px; }
+
+  /* Full screen */
+  main { position: relative; }
+  #fs-btn {
+    position: absolute; top: 12px; right: 12px;
+    width: 44px; height: 44px; padding: 0;
+    border-radius: 50%;
+    background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center;
+  }
+  #fs-btn:hover { filter: brightness(1.08); }
+  #fs-btn svg { width: 22px; height: 22px; }
+  #fs-btn .ex, body.fs #fs-btn .en { display: none; }
+  body.fs #fs-btn .ex { display: inline; }
+  body.fs { padding: 0; align-items: stretch; }
+  body.fs main {
+    max-width: none; min-height: 100vh; min-height: 100dvh;
+    border: 0; border-radius: 0; box-shadow: none;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  body.fs main > * { width: 100%; max-width: 1100px; margin-left: auto; margin-right: auto; }
+  body.fs #fs-btn { width: 48px; max-width: none; margin: 0; }
+  body.fs h1 { font-size: clamp(2rem, 6vw, 3.4rem); }
+  body.fs .subtitle, body.fs footer { display: none; }
+  body.fs .stage { grid-template-columns: minmax(150px, min(320px, 32vh)) 1fr; }
+  body.fs svg#drawing { max-width: min(320px, 32vh); }
+  body.fs #word { font-size: clamp(1.8rem, 7vw, 3.6rem); }
+  body.fs #word.long { font-size: clamp(1.2rem, 5vw, 2.8rem); }
+  body.fs #keyboard { grid-template-columns: repeat(auto-fill, minmax(clamp(44px, 8.5vw, 64px), 1fr)); gap: 8px; }
+  body.fs #keyboard button { font-size: clamp(1.15rem, 3.6vw, 1.8rem); }
+  @media (max-width: 540px) {
+    body.fs .stage { grid-template-columns: 1fr; }
+    body.fs svg#drawing { max-width: min(220px, 26vh); }
+  }
 </style>
 </head>
 <body>
 <main>
+  <button type="button" id="fs-btn" aria-label="Full screen" title="Full screen"><svg class="en" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M1 3.5V1h2.5M6.5 1H9v2.5M9 6.5V9H6.5M3.5 9H1V6.5"/></svg><svg class="ex" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M3.5 1v2.5H1M9 3.5H6.5V1M6.5 9V6.5H9M1 6.5h2.5V9"/></svg></button>
   <h1>Hangman</h1>
   <p class="subtitle">Guess the word one letter at a time.</p>
 
@@ -259,6 +294,7 @@
       <div class="actions">
         <button class="btn" id="again-btn" type="button">Play again</button>
         <button class="btn secondary" id="change-age-btn" type="button">Change age</button>
+        <button class="btn secondary fs-toggle" type="button">Full screen</button>
       </div>
     </div>
 
@@ -268,7 +304,7 @@
   </section>
 
   <div id="announcer" class="sr-only" aria-live="polite"></div>
-  <footer>Works offline. Type on your keyboard or tap the letters.</footer>
+  <footer>Works offline. Type on your keyboard or tap the letters. Use the round button at the top right for full screen.</footer>
 </main>
 
 <script>
@@ -588,6 +624,45 @@
       if (isLetter(L)) { e.preventDefault(); guess(L); }
     }
   });
+
+  // ---------- Full screen ----------
+  // Uses the browser's real full screen where it exists (desktop, Android, iPad).
+  // Where it doesn't (iPhone Safari), the page still enlarges the game to fill the window.
+  var fsBtn = $("fs-btn");
+  var fsToggles = document.querySelectorAll(".fs-toggle");
+  function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function isFs() { return document.body.classList.contains("fs"); }
+  function syncFs() {
+    var label = isFs() ? "Exit full screen" : "Full screen";
+    fsBtn.setAttribute("aria-label", label);
+    fsBtn.title = label;
+    for (var i = 0; i < fsToggles.length; i++) fsToggles[i].textContent = label;
+  }
+  function setFs(on) {
+    document.body.classList.toggle("fs", on);
+    syncFs();
+    var el = document.documentElement;
+    try {
+      if (on && !fsEl()) {
+        var r = el.requestFullscreen ? el.requestFullscreen() :
+                el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null;
+        if (r && r.catch) r.catch(function () { /* refused: keep the enlarged layout */ });
+      } else if (!on && fsEl()) {
+        var x = document.exitFullscreen ? document.exitFullscreen() :
+                document.webkitExitFullscreen ? document.webkitExitFullscreen() : null;
+        if (x && x.catch) x.catch(function () {});
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function onFsChange() {
+    if (!fsEl() && isFs()) { document.body.classList.remove("fs"); syncFs(); }
+  }
+  fsBtn.addEventListener("click", function () { setFs(!isFs()); });
+  for (var fi = 0; fi < fsToggles.length; fi++) {
+    fsToggles[fi].addEventListener("click", function () { setFs(!isFs()); });
+  }
+  document.addEventListener("fullscreenchange", onFsChange);
+  document.addEventListener("webkitfullscreenchange", onFsChange);
 
   // ---------- Init ----------
   var savedAge = store.get("hangman.age");
